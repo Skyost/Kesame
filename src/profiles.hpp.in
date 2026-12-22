@@ -1,0 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#pragma once
+namespace kesame {
+inline constexpr char profiles[] = R"rules(@LAYOUT_RULES@)rules";
+}

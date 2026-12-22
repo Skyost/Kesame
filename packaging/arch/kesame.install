@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: GPL-3.0-only
+pre_remove() {
+    if [[ -f /etc/pam.d/kde ]]; then
+        /usr/bin/kesame disable || return 1
+    fi
+}

@@ -1,0 +1,6 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-only
+set -eu
+if [ "$1" = remove ] && [ -f /etc/pam.d/kde ]; then
+    /usr/bin/kesame disable
+fi

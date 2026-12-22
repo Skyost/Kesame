@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Consumes the staged output of scripts/install.sh from the same local build.
+pkgname=kesame
+pkgver=$(<"$startdir/version")
+pkgrel=1
+pkgdesc='KDE Wallet integration for the first Plasma screen unlock'
+url='https://github.com/Skyost/Kesame'
+license=('GPL-3.0-only')
+arch=('x86_64')
+depends=('pam' 'kwallet-pam' 'kwallet' 'kscreenlocker' 'python' 'systemd-libs' 'gcc-libs' 'curl')
+install=kesame.install
+options=('!debug')
+package() {
+    cp -a "$startdir/stage/usr" "$pkgdir/"
+}
