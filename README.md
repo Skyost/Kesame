@@ -17,7 +17,10 @@ the wallet.
 1. Plasma Login Manager or SDDM starts an automatic session. Kesame does nothing at login.
 2. On the first eligible screen unlock, KDE authenticates the user. When
    KScreenLocker reports success to PAM, Kesame requests wallet startup.
-3. Later unlocks in that logind session leave the wallet alone. A manual wallet
+3. If an application started `kwalletd6` before KDE's PAM daemon took over,
+   a systemd user service checks for an open wallet. It can restart the early
+   D-Bus service so clients such as KRDC reconnect to the new daemon.
+4. Later unlocks in that logind session leave the wallet alone. A manual wallet
    lock stays in effect. KDE's own idle and application-close settings still apply.
 
 The trigger is successful password authentication. Startup can begin **before**

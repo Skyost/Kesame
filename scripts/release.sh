@@ -12,7 +12,7 @@ mkdir "$dir/kesame"
 printf '%s\n' "$version" > "$dir/kesame/VERSION"
 # Use an allowlist to keep build caches, editor swap files and local state out.
 tar -cf - CMakeLists.txt cmake/PrivateKWallet.cmake cmake/affected-kwallet.sha256 LICENSE README.md SECURITY.md INSTALL.md \
-    src/*.{cpp,hpp,py,conf,in} tests/*.{cpp,py,sh} scripts/*.sh \
+    src/*.{cpp,hpp,py,conf,in,path} tests/*.{cpp,py,sh} scripts/*.sh \
     packaging/preun.sh packaging/prerm packaging/arch/{PKGBUILD,kesame.install} \
     | tar -xf - -C "$dir/kesame"
 tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 -C "$dir" -czf out/kesame.tar.gz kesame

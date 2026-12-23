@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: GPL-3.0-only
+[Unit]
+Description=Reconnect an early KWallet client service after Kesame startup
+ConditionPathExistsGlob=%t/kesame-*.once
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I @CMAKE_INSTALL_FULL_DATADIR@/kesame/reconnect.py
+TimeoutStartSec=12s
+NoNewPrivileges=yes

@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: GPL-3.0-only
+[Unit]
+Description=Watch for the KDE Wallet PAM startup socket
+ConditionUser=!root
+
+[Path]
+PathChanged=%t/kwallet5.socket
+
+[Install]
+WantedBy=default.target

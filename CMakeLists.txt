@@ -71,8 +71,18 @@ if(inside_prefix)
 endif()
 install(TARGETS pam_kesame LIBRARY DESTINATION "${module_dir}")
 install(PROGRAMS src/kesame.py DESTINATION "${CMAKE_INSTALL_BINDIR}" RENAME kesame)
-install(FILES src/layouts.conf "${CMAKE_BINARY_DIR}/paths" "${CMAKE_BINARY_DIR}/version"
+install(FILES src/layouts.conf src/reconnect.py "${CMAKE_BINARY_DIR}/paths" "${CMAKE_BINARY_DIR}/version"
   DESTINATION "${CMAKE_INSTALL_DATADIR}/kesame")
+# Listen before the first unlock, even if Plasma is still loading. The path
+# unit runs no process while idle. The service checks this session's marker.
+set(user_units "${CMAKE_BINARY_DIR}/user-units")
+configure_file(src/kesame-reconnect.service.in "${user_units}/kesame-reconnect.service" @ONLY)
+configure_file(src/kesame-reconnect.path "${user_units}/kesame-reconnect.path" COPYONLY)
+file(MAKE_DIRECTORY "${user_units}/default.target.wants")
+file(CREATE_LINK ../kesame-reconnect.path "${user_units}/default.target.wants/kesame-reconnect.path" SYMBOLIC)
+install(FILES "${user_units}/kesame-reconnect.path" "${user_units}/kesame-reconnect.service"
+  DESTINATION lib/systemd/user)
+install(FILES "${user_units}/default.target.wants/kesame-reconnect.path" DESTINATION lib/systemd/user/default.target.wants)
 install(PROGRAMS scripts/update.sh DESTINATION "${CMAKE_INSTALL_BINDIR}" RENAME kesame-update)
 install(PROGRAMS scripts/uninstall.sh DESTINATION "${CMAKE_INSTALL_BINDIR}" RENAME kesame-uninstall)
 install(FILES LICENSE DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/kesame")
@@ -81,6 +91,7 @@ install(FILES README.md INSTALL.md SECURITY.md DESTINATION "${CMAKE_INSTALL_DATA
 if(BUILD_TESTING)
   find_package(Python3 REQUIRED COMPONENTS Interpreter)
   add_test(NAME management COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tests/management.py")
+  add_test(NAME reconnect COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tests/reconnect.py")
   add_test(NAME scripts COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tests/scripts.py")
   add_executable(layout_test tests/layout.cpp)
   target_include_directories(layout_test PRIVATE src)
@@ -130,6 +141,7 @@ endif()
 set(CPACK_RPM_FILE_NAME RPM-DEFAULT)
 set(CPACK_RPM_PACKAGE_RELOCATABLE OFF)
 set(CPACK_RPM_PACKAGE_REQUIRES "pam-kwallet >= 6.8.4, kf6-kwallet >= 6.33, kscreenlocker >= 6.8.4, python3 >= 3.10, curl, tar, gzip")
-set(CPACK_RPM_EXCLUDE_FROM_AUTO_FILELIST_ADDITION "/usr/lib64/security" "/usr/share/licenses")
+set(CPACK_RPM_EXCLUDE_FROM_AUTO_FILELIST_ADDITION "/usr/lib64/security" "/usr/share/licenses"
+    "/usr/lib/systemd" "/usr/lib/systemd/user" "/usr/lib/systemd/user/default.target.wants")
 set(CPACK_RPM_PRE_UNINSTALL_SCRIPT_FILE "${CMAKE_CURRENT_SOURCE_DIR}/packaging/preun.sh")
 include(CPack)

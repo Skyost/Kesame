@@ -40,6 +40,23 @@ can replace a previously activated daemon. Existing clients may need to
 reconnect. The wallet startup request is asynchronous. Kesame does not
 verify or promise successful decryption.
 
+## Early KWallet clients
+
+On systems with separate `ksecretd` and `kwalletd6` processes, the
+[KWallet client service](https://github.com/KDE/kwallet/blob/v6.33.0/src/runtime/kwalletd/secretserviceclient.cpp)
+can retain a stale connection when the Secret Service owner changes.
+The [systemd path unit](https://www.freedesktop.org/software/systemd/man/latest/systemd.path.html)
+watches the PAM startup socket. A separate, unprivileged helper checks for
+a recent Kesame marker in the current session. It waits briefly for a
+`ksecretd --pam-login` owner and reads the `Locked` property of `kdewallet`.
+It does not read wallet entries or request an unlock.
+
+The helper only requests a restart for an older `kwalletd6` in a recognized
+D-Bus activation unit. It checks both process identities, start times,
+bus ownership and the unit's main PID. This can briefly interrupt existing
+clients. Missing services, other launch methods and locked wallets are
+left alone. The helper runs independently of PAM and KScreenLocker.
+
 ## Qt D-Bus and forked children
 
 A successful refresh is synchronous in KScreenLocker. Even a PAM module
