@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "policy.hpp"
 #include "layout.hpp"
+#include "locales.hpp"
 
 #include <array>
 #include <cstdlib>
@@ -103,6 +104,7 @@ std::optional<kesame::Session> kesame::eligible(pam_handle_t *pamh, int argc, co
     std::string environment = "HOME=" + home + "\nUSER=" + user + "\nLOGNAME=" + user
         + "\nPATH=/usr/bin:/bin\nXDG_SESSION_TYPE=wayland\nXDG_CURRENT_DESKTOP=KDE"
           "\nXDG_RUNTIME_DIR=" + runtime + "\nDBUS_SESSION_BUS_ADDRESS=unix:path=" + runtime
-        + "/bus\nXDG_SESSION_ID=" + id + "\nWAYLAND_DISPLAY=" + display + "\n";
+        + "/bus\nXDG_SESSION_ID=" + id + "\nWAYLAND_DISPLAY=" + display + "\n"
+        + localeSettings(env);
     return Session{runtime, id, environment, layout == "debian"};
 }

@@ -28,7 +28,7 @@ Only the KDE session hook is invoked at refresh. No system PAM session
 is opened a second time.
 
 KDE transports wallet material over its own channel. Kesame sends only an
-allowlist of desktop environment settings to KDE's per-user startup socket.
+allowlist of desktop environment and language settings to KDE's per-user startup socket.
 It checks the path, file type and peer UID. These checks do not isolate
 mutually hostile processes that already run as the same user. The
 [KDE daemon](https://github.com/KDE/kwallet/blob/v6.33.0/src/runtime/ksecretd/main.cpp)
