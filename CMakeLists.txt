@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 cmake_minimum_required(VERSION 3.22)
-project(Kesame VERSION 0.1.0 LANGUAGES CXX)
+project(Kesame VERSION 0.1.1 LANGUAGES CXX)
 include(GNUInstallDirs)
 include(CTest)
 find_path(PAM_INCLUDE_DIR security/pam_modules.h REQUIRED)
