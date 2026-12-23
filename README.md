@@ -8,6 +8,9 @@ the wallet.
 
 > [!NOTE]
 > Read [SECURITY.md](SECURITY.md) before installing and enabling it.
+> On Fedora 45 with pam-kwallet 6.8.4-1 x86_64, use Kesame 0.1.2 or later.
+> The installer [builds a private copy of KDE’s module](INSTALL.md#fedora-45)
+> to prevent the screen locker from hanging after a successful password check.
 
 ## How it works
 
@@ -37,8 +40,7 @@ secrets during startup may show their own prompts or need a retry.
 
 ## Installation
 
-Run as your desktop user. Once a GitHub release is available, install with
-one command from a Bash terminal.
+Run this command as your desktop user in Bash to install the latest release.
 
 ```bash
 (set -o pipefail; curl -fsSL https://github.com/Skyost/Kesame/releases/latest/download/install.sh | bash)

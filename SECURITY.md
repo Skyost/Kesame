@@ -16,10 +16,14 @@ executable path detected on the target distribution.
 
 Kesame checks the worker executable, service, effective identity, selected
 account, active local autologin session, PAM layout and standard paths.
+KWin can start the locker before it exports `WAYLAND_DISPLAY`. If that variable
+is absent, Kesame requires exactly one `wayland-N` socket in the private runtime
+directory and an exclusive lock on its matching `.lock` file. Both must belong
+to the account. Kesame never forwards the locker's private `WAYLAND_SOCKET`.
 The checks run again before wallet startup. Neither hook can return an
 authentication success or a denial. Both return `PAM_IGNORE`.
 
-The distribution's [pam_kwallet5.so](https://github.com/KDE/kwallet-pam/blob/v6.8.4/pam_kwallet.c)
+KDE’s [pam_kwallet5.so](https://github.com/KDE/kwallet-pam/blob/v6.8.4/pam_kwallet.c)
 performs its normal authentication preparation during the password phase.
 It can hold authentication material in the PAM transaction before the final
 authentication result. Kesame never reads the password, replaces the PAM
@@ -35,6 +39,25 @@ mutually hostile processes that already run as the same user. The
 can replace a previously activated daemon. Existing clients may need to
 reconnect. The wallet startup request is asynchronous. Kesame does not
 verify or promise successful decryption.
+
+## Qt D-Bus and forked children
+
+A successful refresh is synchronous in KScreenLocker. Even a PAM module
+that returns `PAM_IGNORE` can prevent the screen from unlocking if it
+never returns. On Fedora 45 the stock pam-kwallet 6.8.4-1 x86_64 module
+calls `exit()` in forked children. This runs the parent's Qt D-Bus shutdown
+handlers in a child that has no D-Bus thread. The child can wait indefinitely
+while its parent is blocked in `waitpid()`.
+
+The installer recognizes the exact affected Fedora binary by SHA-256.
+This check covers one tested build. Other distributions need their own
+validation. For the affected build, it verifies the KDE source archive
+against a pinned digest and builds a private copy of KDE's module under
+the Kesame library directory. The only source change is to
+call `_exit()` in forked children, preserving their exit status. CMake checks
+the original and patched source digests. Kesame checks the installed vendor
+module at runtime and abstains if it changes. Other PAM clients keep using
+Fedora's original module.
 
 ## Limitations
 
@@ -61,11 +84,10 @@ when you need to audit the code before installation.
 
 ## SELinux and reports
 
-Do not disable SELinux or install a generated policy exception to make a test
-pass. The optional sandbox test can encounter a D-Bus domain transition
-denial under no-new-privileges or a nosuid mount. This is separate from the
-normal module path, which never invokes dbus-run-session. Preserve the audit
-event and report the exact package versions and test name.
+Leave SELinux enforcing. The sandbox test starts a private
+D-Bus daemon without service activation and shares only that socket with
+the disposable environment. Its PAM driver initializes Qt D-Bus before
+authentication, as the screen locker does. A timeout is a test failure.
 
 Report security problems privately to the project maintainer. Never include
 passwords, wallet files, environment dumps or raw session logs in public reports.

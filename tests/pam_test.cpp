@@ -2,6 +2,10 @@
 // A test application for Linux-PAM's private configuration directory.
 // The only possible response is a fixed, public, disposable test string.
 #include <security/pam_appl.h>
+#ifdef KESAME_TEST_QT_DBUS
+#include <QCoreApplication>
+#include <QDBusConnection>
+#endif
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -27,6 +31,13 @@ int main(int argc, char **argv)
     if (argc != 3 || getuid() == 0) return 2;
     const std::string action = argv[1], module = argv[2];
     if (action != "refuse" && (!fs::exists("/kesame-fixture") || module != "/test.so")) return 2;
+#ifdef KESAME_TEST_QT_DBUS
+    // KScreenLocker's worker already has a live Qt D-Bus thread when it
+    // enters PAM. A single-threaded driver misses hangs in forked children.
+    if (!fs::exists("/kesame-fixture") || module != "/test.so") return 2;
+    QCoreApplication app(argc, argv);
+    if (!QDBusConnection::sessionBus().isConnected()) return 3;
+#endif
     auto directory = fs::current_path() / ("pam-test-" + std::to_string(getpid()));
     if (!fs::create_directory(directory)) return 2;
     fail = action == "fail";

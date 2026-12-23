@@ -2,14 +2,19 @@
 #include "policy.hpp"
 #include "layout.hpp"
 #include "locales.hpp"
+#include "runtime.hpp"
 
+#ifdef KESAME_VENDOR_MODULE
+#include <fstream>
+#include <openssl/sha.h>
+#include <vector>
+#endif
 #include <array>
 #include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <pwd.h>
 #include <security/pam_ext.h>
-#include <string_view>
 #include <sys/stat.h>
 #include <syslog.h>
 #include <systemd/sd-login.h>
@@ -22,22 +27,6 @@ std::string env(const char *key)
     return value ? value : "";
 }
 
-bool safeName(std::string_view value)
-{
-    return !value.empty() && value.size() < 80
-        && value.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.") == value.npos
-        && value != "." && value != "..";
-}
-
-bool owned(const std::string &path, mode_t kind)
-{
-    struct stat s{};
-    return lstat(path.c_str(), &s) == 0 && s.st_uid == getuid()
-        && (s.st_mode & S_IFMT) == kind
-        && (kind != S_IFDIR || (s.st_mode & 0777) == 0700)
-        && (kind != S_IFREG || (s.st_size > 0 && s.st_nlink == 1));
-}
-
 std::string sessionValue(auto query, const char *id)
 {
     char *value = nullptr;
@@ -45,6 +34,27 @@ std::string sessionValue(auto query, const char *id)
     std::unique_ptr<char, decltype(&free)> holder(value, free);
     return value;
 }
+
+#ifdef KESAME_VENDOR_MODULE
+bool vendorUnchanged()
+{
+    struct stat s{};
+    if (lstat(KESAME_VENDOR_MODULE, &s) || !S_ISREG(s.st_mode) || s.st_uid != 0
+        || (s.st_mode & 0022) || s.st_size <= 0 || s.st_size > 1024 * 1024) return false;
+    std::ifstream input(KESAME_VENDOR_MODULE, std::ios::binary);
+    std::vector<unsigned char> data(s.st_size);
+    if (!input.read(reinterpret_cast<char *>(data.data()), s.st_size) || input.peek() != EOF) return false;
+    unsigned char digest[SHA256_DIGEST_LENGTH];
+    if (!SHA256(data.data(), data.size(), digest)) return false;
+    constexpr char digits[] = "0123456789abcdef";
+    std::string hex;
+    for (auto byte : digest) {
+        hex += digits[byte >> 4];
+        hex += digits[byte & 15];
+    }
+    return hex == KESAME_VENDOR_SHA256;
+}
+#endif
 
 bool trustedBackend()
 {
@@ -76,6 +86,12 @@ std::optional<kesame::Session> kesame::eligible(pam_handle_t *pamh, int argc, co
     if (uid == 0 || geteuid() != uid || getgid() != getegid() || argc != 1
         || "uid=" + std::to_string(uid) != argv[0]) return refuse(pamh, "not the selected account");
     if (!lockerWorker()) return refuse(pamh, "unexpected screen locker executable");
+#ifdef KESAME_UNSAFE_BACKEND
+    return refuse(pamh, "KDE Wallet module incompatible with the screen locker");
+#endif
+#ifdef KESAME_VENDOR_MODULE
+    if (!vendorUnchanged()) return refuse(pamh, "vendor KDE Wallet module changed, review private build");
+#endif
     if (!trustedBackend()) return refuse(pamh, "KDE Wallet PAM module missing or unsafe");
     const auto layout = layoutName("/etc/pam.d", uid);
     if (layout.empty()) return refuse(pamh, "unsupported or changed PAM configuration");
@@ -103,11 +119,13 @@ std::optional<kesame::Session> kesame::eligible(pam_handle_t *pamh, int argc, co
         || env("XDG_SESSION_TYPE") != "wayland") return refuse(pamh, "not an active local Wayland autologin session");
 
     const auto runtime = "/run/user/" + std::to_string(uid);
-    const auto display = env("WAYLAND_DISPLAY");
+    if (env("XDG_RUNTIME_DIR") != runtime || !owned(runtime, S_IFDIR))
+        return refuse(pamh, "unexpected runtime directory");
+    if (!owned(runtime + "/bus", S_IFSOCK)) return refuse(pamh, "missing or unsafe session bus");
+    const auto display = waylandDisplay(runtime, secure_getenv("WAYLAND_DISPLAY"));
+    if (display.empty()) return refuse(pamh, "missing, ambiguous or unsafe Wayland display");
+
     const auto base = home + "/.local/share/kwalletd/kdewallet";
-    if (env("XDG_RUNTIME_DIR") != runtime || !owned(runtime, S_IFDIR)
-        || !safeName(display) || !owned(runtime + "/" + display, S_IFSOCK)
-        || !owned(runtime + "/bus", S_IFSOCK)) return refuse(pamh, "unexpected runtime directory, display or bus");
     if (!owned(base + ".kwl", S_IFREG) || !owned(base + ".salt", S_IFREG))
         return refuse(pamh, "no classic password-protected kdewallet");
 

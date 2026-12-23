@@ -143,6 +143,24 @@ class Management(unittest.TestCase):
             with self.assertRaisesRegex(k.Error, "Rebuild"):
                 k.check_runtime()
 
+    def test_backend_compatibility(self):
+        module = self.directory / "pam_kwallet5.so"
+        module.write_bytes(b"vendor")
+        with patch.object(k, "DATA", self.directory), patch.object(k, "PAM_DIR", self.directory), \
+                patch.object(k, "find_locker", return_value=k.LOCKER), patch.object(k, "RUNTIME", ()), \
+                patch.object(k, "owner_check"), patch.object(k, "DAEMONS", (module,)):
+            unsafe = self.directory / "unsafe-backend"
+            unsafe.touch()
+            with self.assertRaisesRegex(k.Error, "hang"):
+                k.check_runtime()
+            unsafe.unlink()
+            digest = k.hashlib.sha256(module.read_bytes()).hexdigest()
+            (self.directory / "private-backend").write_text(f"/example/private.so\n{digest}\n")
+            k.check_runtime()
+            module.write_bytes(b"updated vendor")
+            with self.assertRaisesRegex(k.Error, "changed"):
+                k.check_runtime()
+
     def test_malformed_block(self):
         self.path.write_bytes(BASE + k.START)
         with self.assertRaises(k.Error):

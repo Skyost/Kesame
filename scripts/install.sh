@@ -58,8 +58,19 @@ case "$ID" in
     *) fail "Unsupported distribution $ID." ;;
 esac
 build="$root/build-package"
+private_wallet=0
+sandbox=OFF
+source_dir=
+vendor_module=/usr/lib64/security/pam_kwallet5.so
+needs_wallet_fix() {
+    [[ $ID == fedora && -f $vendor_module ]] || return 1
+    local digest
+    digest=$(sha256sum "$vendor_module") || fail "Cannot check KDE Wallet module."
+    [[ ${digest%% *} == "$(< "$root/cmake/affected-kwallet.sha256")" ]]
+}
 printf 'Kesame %s on %s for %s (%s)\n' "$mode" "$ID" "$account" "$kind"
 if (( dry )); then
+    if needs_wallet_fix; then echo "Build a private KDE Wallet module for the affected Fedora package."; fi
     [[ $mode == build-only ]] || printf 'Missing dependencies only: sudo %s %s\n' "${deps_cmd[*]}" "${deps[*]}"
     printf 'Configure, build, run default tests and package under %s\n' "$build"
     [[ $mode == build-only ]] || printf 'sudo %s <package>\n' "${install_cmd[*]}"
@@ -69,9 +80,11 @@ fi
 if [[ $mode == upgrade ]]; then
     [[ -x /usr/bin/kesame ]] || fail "Kesame is not installed."
 fi
-if [[ $mode != build-only ]]; then
-    missing=()
-    for package in "${deps[@]}"; do
+install_missing() {
+    [[ $mode != build-only ]] || return 0
+    local package
+    local -a missing=()
+    for package in "$@"; do
         case "$ID" in
             fedora) rpm -q --quiet "$package" || missing+=("$package") ;;
             debian|ubuntu)
@@ -80,6 +93,34 @@ if [[ $mode != build-only ]]; then
         esac
     done
     if (( ${#missing[@]} )); then sudo "${deps_cmd[@]}" "${missing[@]}"; fi
+}
+install_missing "${deps[@]}"
+if needs_wallet_fix; then
+    echo "Detected the affected Fedora KDE Wallet module. Building a private copy for Kesame."
+    private_wallet=1
+    install_missing libgcrypt-devel openssl-devel qt6-qtbase-devel dbus-daemon bubblewrap openssl xz
+    # Packaging containers may not support nested user namespaces.
+    sandbox=ON
+    if [[ $mode == build-only ]]; then sandbox=${KESAME_SANDBOX_TEST:-OFF}; fi
+    source_dir=${KESAME_KWALLET_SOURCE_DIR:-}
+    if [[ -z $source_dir ]]; then
+        mkdir -p "$build"
+        work_src=$(mktemp -d "$build/kwallet.XXXXXXXX")
+        archive=kwallet-pam-6.8.4.tar.xz
+        digest=bcbb0ae9a6c2b28f79d8b33a656d411d042cf8436046bb0e66779f0695ea8210
+        (
+            cd "$work_src"
+            for tree in stable Attic; do
+                if curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 --max-time 60 \
+                    "https://download.kde.org/$tree/plasma/6.8.4/$archive" -o "$archive"; then break; fi
+            done
+            printf '%s  %s\n' "$digest" "$archive" | sha256sum --check --strict -
+            tar --no-same-owner --no-same-permissions -xJf "$archive"
+        )
+        source_dir="$work_src/kwallet-pam-6.8.4"
+    fi
+elif [[ -f /usr/share/kesame/private-backend && $mode != build-only ]]; then
+    fail "The vendor KDE Wallet module changed. Review compatibility before replacing the private build."
 fi
 if [[ $kind == deb ]]; then libdir="lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)"; fi
 if [[ $mode == install ]]; then
@@ -88,7 +129,7 @@ fi
 cmake -S "$root" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR="$libdir" \
     -DPAM_DIR="/usr/$libdir/security" -UKESAME_LOCKER \
-    -DBUILD_TESTING=ON -DKESAME_SANDBOX_TEST=OFF
+    -DBUILD_TESTING=ON -DKESAME_SANDBOX_TEST="$sandbox" -DKESAME_KWALLET_SOURCE_DIR="$source_dir"
 cmake --build "$build"
 ctest --test-dir "$build" --output-on-failure --no-tests=error
 # A fresh directory prevents accidentally installing an old or unrelated package.
@@ -112,6 +153,12 @@ done
 package=${packages[0]}
 printf 'Package built at %s\n' "$package"
 if [[ $mode == build-only ]]; then exit 0; fi
+if (( private_wallet )); then
+    needs_wallet_fix || fail "KDE Wallet changed during the build."
+    rpm -qpl "$package" | grep -Fx /usr/share/kesame/private-backend >/dev/null || fail "Missing private backend."
+elif needs_wallet_fix; then
+    fail "KDE Wallet changed during the build. Rerun the installer."
+fi
 # DNF ignores "install" when a build with the same version is already present.
 if [[ $kind == rpm ]]; then
     incoming=$(rpm -qp --qf '%{NEVRA}' "$package")

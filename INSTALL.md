@@ -5,9 +5,8 @@ Kesame is experimental. Use a disposable Plasma 6 test system and read
 
 ## Latest GitHub release
 
-The following command requires a published release with the three assets
-listed below. It runs the project's installer, so only use it if you trust
-the release. To inspect the code first, use the Git instructions instead.
+This command downloads and runs the latest release installer.
+Only use it if you trust the release. To inspect the code first, use the Git instructions instead.
 
 ```bash
 (set -o pipefail; curl -fsSL https://github.com/Skyost/Kesame/releases/latest/download/install.sh | bash)
@@ -63,6 +62,35 @@ The uninstaller removes the managed rule before asking the package manager
 to remove Kesame. Cancelling package removal leaves Kesame disabled. It leaves
 the wallet, other PAM rules and the build tools alone. Start a fresh session
 after changing the setup.
+
+## Fedora 45
+
+With the affected x86_64 build of pam-kwallet 6.8.4-1, `kesame-update` and
+`scripts/install.sh` automatically build a private KDE Wallet module. This
+fixes a hang in KScreenLocker after successful password authentication.
+The installer identifies the affected binary by SHA-256. It leaves the
+distribution library in place for other PAM clients.
+
+For that build, the installer downloads the [KDE 6.8.4 source archive](https://download.kde.org/stable/plasma/6.8.4/kwallet-pam-6.8.4.tar.xz),
+checks its pinned SHA-256 digest and applies the child process exit fix.
+For an offline build, set `KESAME_KWALLET_SOURCE_DIR` to an extracted,
+unmodified kwallet-pam 6.8.4 source directory. CMake verifies the original
+and corrected source files. A direct CMake build without the sources
+refuses activation with the affected binary.
+
+The private build requires libgcrypt and OpenSSL development headers.
+Before installation, a test with Qt 6 D-Bus, Bubblewrap and a disposable
+wallet checks startup, reopening and repeated unlocks. A failing test stops
+the installation. To run the same tests without installing a package, use
+the following command with all build and test dependencies installed.
+
+```bash
+KESAME_SANDBOX_TEST=ON ./scripts/install.sh --build-only
+```
+
+The RPM installs its copy under `/usr/lib64/kesame`. If Fedora changes
+its own module, Kesame skips wallet startup and the installer stops before
+replacing the private build. Run `kesame status` and review compatibility.
 
 ## Compatibility
 

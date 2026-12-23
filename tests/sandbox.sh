@@ -4,18 +4,53 @@
 set -euo pipefail
 if [[ ${1:-} != inside && ${1:-} != session ]]; then
     (( UID != 0 )) || exit 2
-    if [[ -e /sys/fs/selinux/enforce ]] || { command -v selinuxenabled >/dev/null && selinuxenabled; }; then
-        echo "Skipping the private D-Bus test on SELinux hosts. Keep the system policy intact."
-        exit 77
+    # Launch an empty, activation-free bus before entering the sandbox.
+    # This avoids a dbus-daemon SELinux transition under no-new-privileges.
+    private=$(mktemp -d /tmp/kesame-bus.XXXXXXXX)
+    buspid=
+    # shellcheck disable=SC2329 # Invoked by the EXIT trap.
+    cleanup() {
+        if [[ -n $buspid ]]; then
+            kill "$buspid" 2>/dev/null || :
+            wait "$buspid" || :
+        fi
+        rm -r -- "$private"
+    }
+    trap cleanup EXIT
+    cat > "$private/session.conf" <<XML
+<busconfig>
+  <type>session</type>
+  <listen>unix:path=$private/bus</listen>
+  <auth>EXTERNAL</auth>
+  <policy context="default">
+    <allow own="*"/>
+    <allow send_destination="*"/>
+    <allow receive_sender="*"/>
+  </policy>
+</busconfig>
+XML
+    dbus-daemon --nofork --config-file="$private/session.conf" &
+    buspid=$!
+    for _ in {1..100}; do
+        [[ ! -S $private/bus ]] || break
+        sleep 0.02
+    done
+    [[ -S $private/bus ]]
+    backend=()
+    if [[ -n ${3:-} ]]; then
+        backend=(--ro-bind "$3" /test-wallet.so)
     fi
-    exec bwrap --die-with-parent --unshare-all --new-session --clearenv \
+    timeout -k 2 20 bwrap --die-with-parent --unshare-all --new-session --clearenv \
       --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib64 /lib64 --symlink usr/lib /lib \
       --dev /dev --proc /proc --tmpfs /tmp --tmpfs /run --tmpfs /home --tmpfs /etc \
+      --ro-bind "$private/bus" /run/privatebus "${backend[@]}" \
+      --setenv DBUS_SESSION_BUS_ADDRESS unix:path=/run/privatebus \
       --ro-bind "$1" /driver --ro-bind "$2" /test.so --ro-bind "$0" /kesame-fixture \
       --setenv PATH /usr/bin:/bin --setenv HOME /home/fixture --setenv USER fixture \
       --setenv XDG_RUNTIME_DIR /run/fake --setenv XDG_SESSION_TYPE wayland \
       --setenv LANG C.UTF-8 --setenv QT_QPA_PLATFORM offscreen --chdir /tmp \
       /bin/bash /kesame-fixture inside
+    exit 0
 fi
 [[ "$0" = /kesame-fixture && -e /test.so && "$HOME" = /home/fixture && "$XDG_RUNTIME_DIR" = /run/fake ]]
 if [[ $1 = inside ]]; then
@@ -27,9 +62,25 @@ if [[ $1 = inside ]]; then
     printf 'passwd: files\ngroup: files\n' > /etc/nsswitch.conf
     printf '[Wallet]\nEnabled=true\nFirst Use=false\nLaunch Manager=false\n' > "$HOME/.config/kwalletrc"
     dbus-uuidgen > /etc/machine-id
-    exec dbus-run-session -- /bin/bash /kesame-fixture session
+    exec /bin/bash /kesame-fixture session
 fi
-[[ $(id -un) = fixture && -n "$DBUS_SESSION_BUS_ADDRESS" ]]
+[[ $(id -un) = fixture && $DBUS_SESSION_BUS_ADDRESS = unix:path=/run/privatebus ]]
+# Autostart clients can cause KDE Wallet to own its bus name before the
+# first unlock. Starting it here also covers replacement by the PAM instance.
+if [[ -x /usr/bin/ksecretd ]]; then
+    /usr/bin/ksecretd &
+    early=$!
+    wallet_running() {
+        [[ $(busctl --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus \
+                    NameHasOwner s org.freedesktop.secrets) == 'b true' ]]
+    }
+    for _ in {1..100}; do
+        wallet_running && break
+        sleep 0.02
+    done
+    kill -0 "$early"
+    wallet_running
+fi
 marker=/run/fake/kesame-test.once
 for check in other fail cancel login; do
     /driver "$check" /test.so

@@ -144,6 +144,15 @@ def check_runtime():
                     "Rebuild it with kesame-update --force.")
     for binary in RUNTIME:
         owner_check(binary, 0)
+    if (DATA / "unsafe-backend").exists():
+        raise Error("This build is inactive because the KDE Wallet module can hang the screen locker.")
+    manifest = DATA / "private-backend"
+    if manifest.is_file():
+        module, digest = manifest.read_text().splitlines()
+        owner_check(Path(module), 0)
+        if hashlib.sha256((PAM_DIR / "pam_kwallet5.so").read_bytes()).hexdigest() != digest:
+            raise Error("Vendor KDE Wallet module changed. Review the private build before enabling it.")
+        print("KDE Wallet integration: private 6.8.4 build with child exit fix.")
     if not any(d.is_file() for d in DAEMONS):
         raise Error("No Plasma 6 wallet daemon found.")
 
