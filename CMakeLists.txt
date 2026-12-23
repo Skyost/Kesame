@@ -34,7 +34,13 @@ endfunction()
 
 kesame_module(pam_kesame src/policy.cpp)
 target_link_libraries(pam_kesame PRIVATE PkgConfig::SYSTEMD)
-install(TARGETS pam_kesame LIBRARY DESTINATION "${PAM_DIR}")
+# CPack marks files with an absolute destination as configuration files.
+set(module_dir "${PAM_DIR}")
+cmake_path(IS_PREFIX CMAKE_INSTALL_PREFIX "${PAM_DIR}" NORMALIZE inside_prefix)
+if(inside_prefix)
+  cmake_path(RELATIVE_PATH module_dir BASE_DIRECTORY "${CMAKE_INSTALL_PREFIX}")
+endif()
+install(TARGETS pam_kesame LIBRARY DESTINATION "${module_dir}")
 install(PROGRAMS src/kesame.py DESTINATION "${CMAKE_INSTALL_BINDIR}" RENAME kesame)
 install(FILES src/layouts.conf "${CMAKE_BINARY_DIR}/paths" "${CMAKE_BINARY_DIR}/version"
   DESTINATION "${CMAKE_INSTALL_DATADIR}/kesame")
@@ -77,7 +83,7 @@ set(CPACK_DEBIAN_PACKAGE_DEPENDS "libpam0g, libpam-kwallet5 (>= 6.3), libkscreen
 set(CPACK_DEBIAN_PACKAGE_CONTROL_EXTRA "${CMAKE_SOURCE_DIR}/packaging/prerm")
 set(CPACK_DEBIAN_PACKAGE_CONTROL_STRICT_PERMISSION TRUE)
 set(CPACK_RPM_PACKAGE_LICENSE "GPL-3.0-only")
-set(CPACK_RPM_PACKAGE_RELEASE "0.1.0")
+set(CPACK_RPM_PACKAGE_RELEASE 1)
 set(CPACK_RPM_FILE_NAME RPM-DEFAULT)
 set(CPACK_RPM_PACKAGE_RELOCATABLE OFF)
 set(CPACK_RPM_PACKAGE_REQUIRES "pam-kwallet >= 6.8.4, kf6-kwallet >= 6.33, kscreenlocker >= 6.8.4, python3 >= 3.10, curl, tar, gzip")
