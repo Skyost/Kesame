@@ -114,6 +114,12 @@ def check_stack(path, data):
     raise Error("Unsupported KDE PAM stack. No changes made.")
 
 
+def check_position(data, uid):
+    # The module only accepts its rule after every other auth rule.
+    if auth_lines(data)[-1:] != [f"-auth optional pam_kesame.so uid={uid}"]:
+        raise Error("Kesame's rule is not the last auth rule. Disable Kesame, then enable it again.")
+
+
 def override(data):
     digest = hashlib.sha256(data).hexdigest().encode()
     return OVERRIDE + b"# Original " + digest + b"\n" + data
@@ -159,6 +165,7 @@ def transform(path, data, uid):
     if clean.startswith(OVERRIDE) and auth_lines(VENDOR.read_bytes()) != auth_lines(clean):
         raise Error("KDE vendor policy changed. Review the local override.")
     if existing == uid:
+        check_position(data, uid)
         return data
     # Appending avoids changing the meaning of any existing relative PAM jumps.
     return clean + START + f"-auth optional pam_kesame.so uid={uid}\n".encode() + END
@@ -182,9 +189,11 @@ def update(path, uid, owner=0):
         original = source.read_bytes()
         base = override(original) if source != path else original
         updated = transform(path, base, uid)
-        if uid is None and updated != original and pristine_override(updated):
-            if not VENDOR.is_file() or source.read_bytes() != original:
-                raise Error("Cannot safely restore the vendor profile.")
+        # Without a vendor profile to fall back to, keep the local copy and only
+        # remove our rule below. Deleting it would leave KDE without a policy.
+        if uid is None and updated != original and pristine_override(updated) and VENDOR.is_file():
+            if source.read_bytes() != original:
+                raise Error("PAM configuration changed concurrently.")
             path.unlink()
             os.fsync(directory)
             return True
@@ -229,10 +238,13 @@ def main():
     if args.action == "status":
         path = source_path(TARGET)
         owner_check(path, 0)
-        clean, uid = split(path.read_bytes())
+        data = path.read_bytes()
+        clean, uid = split(data)
         print("Rule:", f"enabled for UID {uid}" if uid is not None else "disabled")
         print("Module:", "present" if PLUGIN.exists() else "not installed")
         profile = check_stack(TARGET, clean)
+        if uid is not None:
+            check_position(data, uid)
         if clean.startswith(OVERRIDE) and auth_lines(VENDOR.read_bytes()) != auth_lines(clean):
             raise Error("KDE vendor policy changed. Review the local override.")
         check_runtime()

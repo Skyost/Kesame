@@ -68,6 +68,28 @@ class Management(unittest.TestCase):
             self.assertIn(b"# local changes", self.path.read_bytes())
             self.assertNotIn(b"pam_kesame.so", self.path.read_bytes())
 
+    def test_disable_without_vendor_profile(self):
+        self.profile("arch")
+        vendor = self.directory / "vendor"
+        self.path.rename(vendor)
+        original = vendor.read_bytes()
+        with patch.object(k, "TARGET", self.path), patch.object(k, "VENDOR", vendor):
+            self.change(1000)
+            vendor.unlink()
+            self.assertTrue(self.change(None))
+            self.assertEqual(self.path.read_bytes(), k.override(original))
+            self.assertFalse(self.change(None))
+
+    def test_rule_must_be_last(self):
+        self.change(1000)
+        data = self.path.read_bytes()
+        start = data.index(k.START)
+        self.path.write_bytes(data[start:] + data[:start])
+        with self.assertRaises(k.Error):
+            self.change(1000)
+        self.assertTrue(self.change(None))
+        self.assertEqual(self.path.read_bytes(), BASE)
+
     def test_round_trip(self):
         self.assertTrue(self.change(1000))
         self.assertFalse(self.change(1000))
