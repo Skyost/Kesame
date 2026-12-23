@@ -17,6 +17,15 @@ VENDOR = Path("/usr/lib/pam.d/kde")
 OVERRIDE = b"# Kesame vendor override v1\n"
 HERE = Path(__file__).resolve().parent
 DATA = HERE.parent / "share/kesame" if HERE.name == "bin" else HERE
+
+
+def find_locker(pam_dir):
+    """Find the executable that KScreenLocker uses now, in the same order as CMake."""
+    dirs = (pam_dir.parent / "libexec", Path("/usr/libexec"), Path("/usr/lib"))
+    return next((d / n for n in ("kscreenlocker_worker", "kscreenlocker_greet") for d in dirs
+                 if (d / n).is_file()), None)
+
+
 if (DATA / "paths").exists():
     PAM_DIR, LOCKER = map(Path, (DATA / "paths").read_text().splitlines())
 else:
@@ -26,9 +35,7 @@ else:
     libs = [Path("/usr/lib") / multiarch, Path("/usr/lib64"), Path("/usr/lib")]
     PAM_DIR = next((p / "security" for p in libs if (p / "security/pam_kwallet5.so").is_file()),
                    Path("/usr/lib64/security"))
-    dirs = (PAM_DIR.parent / "libexec", Path("/usr/libexec"), Path("/usr/lib"))
-    LOCKER = next((d / n for n in ("kscreenlocker_worker", "kscreenlocker_greet") for d in dirs
-                   if (d / n).is_file()), Path("/usr/libexec/kscreenlocker_worker"))
+    LOCKER = find_locker(PAM_DIR) or Path("/usr/libexec/kscreenlocker_worker")
 PLUGIN = PAM_DIR / "pam_kesame.so"
 RUNTIME = (PAM_DIR / "pam_kwallet5.so", LOCKER)
 DAEMONS = (Path("/usr/bin/ksecretd"), Path("/usr/bin/kwalletd6"))
@@ -123,6 +130,12 @@ def source_path(path):
 
 
 def check_runtime():
+    # The module only trusts the path recorded at build time. An older greeter
+    # binary still exists after Plasma moves authentication to a worker.
+    locker = find_locker(PAM_DIR)
+    if locker and locker != LOCKER:
+        raise Error(f"Plasma now authenticates with {locker}, but Kesame was built for {LOCKER}. "
+                    "Rebuild it with kesame-update --force.")
     for binary in RUNTIME:
         owner_check(binary, 0)
     if not any(d.is_file() for d in DAEMONS):

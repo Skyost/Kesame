@@ -48,6 +48,7 @@ one command from a Bash terminal.
 | --- | --- |
 | Check configuration | `kesame status` |
 | Update from the latest release | `kesame-update` |
+| Rebuild after a major Plasma update | `kesame-update --force` |
 | Disable without removing | `sudo kesame disable` |
 
 See [installation and distribution support](INSTALL.md) for build-only mode,

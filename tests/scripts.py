@@ -112,8 +112,12 @@ else cp "$FIXTURE/fixture.tar.gz" "${!#}"; fi''')
         self.assertEqual(self.invoke("update", "--install").strip(), "install")
         (self.root / "version").write_text("0.1.0\n")
         self.assertEqual(self.invoke("update").strip(), "install --upgrade")
+        (self.root / "version").write_text("0.2.0\n")
+        self.assertEqual(self.invoke("update"), "")
+        self.assertEqual(self.invoke("update", "--force").strip(), "install --upgrade")
         (self.root / "version").write_text("0.3.0\n")
         self.assertEqual(self.invoke("update"), "")
+        self.assertEqual(self.invoke("update", "--force"), "")
 
 
 if __name__ == "__main__":

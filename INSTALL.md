@@ -50,6 +50,8 @@ kesame-update
 
 The updater compares the published numeric version with the installed version.
 It skips equal or older versions and preserves the existing activation state.
+If `kesame status` reports that Plasma now authenticates with another program,
+run `kesame-update --force` to rebuild the same version for the current system.
 To update from a Git branch instead, run `git pull --ff-only` in the checkout
 and then `./scripts/install.sh --upgrade`.
 

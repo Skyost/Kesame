@@ -110,6 +110,17 @@ class Management(unittest.TestCase):
         with self.assertRaises(k.Error):
             self.change(1000)
 
+    def test_locker_moved_since_build(self):
+        libexec = self.directory / "libexec"
+        libexec.mkdir()
+        (libexec / "kscreenlocker_greet").touch()
+        pam_dir = self.directory / "security"
+        (libexec / "kscreenlocker_worker").touch()
+        self.assertEqual(k.find_locker(pam_dir), libexec / "kscreenlocker_worker")
+        with patch.object(k, "PAM_DIR", pam_dir), patch.object(k, "LOCKER", libexec / "kscreenlocker_greet"):
+            with self.assertRaisesRegex(k.Error, "Rebuild"):
+                k.check_runtime()
+
     def test_malformed_block(self):
         self.path.write_bytes(BASE + k.START)
         with self.assertRaises(k.Error):

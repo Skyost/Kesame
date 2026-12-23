@@ -5,10 +5,12 @@ set -euo pipefail
 main() (
     base=https://github.com/Skyost/Kesame/releases/latest/download
     mode=--upgrade
+    force=0
     case "${1:-}" in
         --install) mode= ;;
+        --force) force=1 ;;
         --dry-run) echo "Fetch $base/kesame.tar.gz, check SHA-256, build and update without changing activation."; exit 0 ;;
-        --help|-h) echo 'Usage: kesame-update [--dry-run | --install]'; exit 0 ;;
+        --help|-h) echo 'Usage: kesame-update [--dry-run | --force | --install]'; exit 0 ;;
         '') ;;
         *) exit 2 ;;
     esac
@@ -33,7 +35,10 @@ main() (
         installed=$(< /usr/share/kesame/version)
         incoming=$(< kesame/VERSION)
         [[ $incoming =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
-        if [[ $(printf '%s\n' "$installed" "$incoming" | sort -V | tail -1) == "$installed" ]]; then
+        # Rebuild the same version against the current system, but never downgrade.
+        if (( force )) && [[ $incoming == "$installed" ]]; then
+            echo "Rebuilding Kesame $installed."
+        elif [[ $(printf '%s\n' "$installed" "$incoming" | sort -V | tail -1) == "$installed" ]]; then
             echo "Kesame $installed is already up to date."
             exit 0
         fi
