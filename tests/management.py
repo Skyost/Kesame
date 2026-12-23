@@ -154,12 +154,21 @@ class Management(unittest.TestCase):
             with self.assertRaisesRegex(k.Error, "hang"):
                 k.check_runtime()
             unsafe.unlink()
-            digest = k.hashlib.sha256(module.read_bytes()).hexdigest()
-            (self.directory / "private-backend").write_text(f"/example/private.so\n{digest}\n")
-            k.check_runtime()
-            module.write_bytes(b"updated vendor")
-            with self.assertRaisesRegex(k.Error, "changed"):
+            manifest = self.directory / "private-backend"
+            manifest.write_text("/example/private.so\nold-digest\n")
+            with self.assertRaisesRegex(k.Error, "Rebuild"):
                 k.check_runtime()
+            private = self.directory.parent / "kesame"
+            manifest.write_text(f"{private}/pam_kwallet5.so\n")
+            with patch.object(k.subprocess, "run") as checker:
+                checker.return_value.returncode = 0
+                k.check_runtime()
+                checker.assert_called_once_with([private / "check-kwallet"], check=False)
+                module.write_bytes(b"updated vendor")
+                k.check_runtime()
+                checker.return_value.returncode = 1
+                with self.assertRaisesRegex(k.Error, "Unsupported KDE Wallet"):
+                    k.check_runtime()
 
     def test_malformed_block(self):
         self.path.write_bytes(BASE + k.START)

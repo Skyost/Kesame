@@ -4,10 +4,8 @@
 #include "locales.hpp"
 #include "runtime.hpp"
 
-#ifdef KESAME_VENDOR_MODULE
-#include <fstream>
-#include <openssl/sha.h>
-#include <vector>
+#ifdef KESAME_PRIVATE_BACKEND
+#include "wallet.hpp"
 #endif
 #include <array>
 #include <cstdlib>
@@ -34,27 +32,6 @@ std::string sessionValue(auto query, const char *id)
     std::unique_ptr<char, decltype(&free)> holder(value, free);
     return value;
 }
-
-#ifdef KESAME_VENDOR_MODULE
-bool vendorUnchanged()
-{
-    struct stat s{};
-    if (lstat(KESAME_VENDOR_MODULE, &s) || !S_ISREG(s.st_mode) || s.st_uid != 0
-        || (s.st_mode & 0022) || s.st_size <= 0 || s.st_size > 1024 * 1024) return false;
-    std::ifstream input(KESAME_VENDOR_MODULE, std::ios::binary);
-    std::vector<unsigned char> data(s.st_size);
-    if (!input.read(reinterpret_cast<char *>(data.data()), s.st_size) || input.peek() != EOF) return false;
-    unsigned char digest[SHA256_DIGEST_LENGTH];
-    if (!SHA256(data.data(), data.size(), digest)) return false;
-    constexpr char digits[] = "0123456789abcdef";
-    std::string hex;
-    for (auto byte : digest) {
-        hex += digits[byte >> 4];
-        hex += digits[byte & 15];
-    }
-    return hex == KESAME_VENDOR_SHA256;
-}
-#endif
 
 bool trustedBackend()
 {
@@ -89,8 +66,8 @@ std::optional<kesame::Session> kesame::eligible(pam_handle_t *pamh, int argc, co
 #ifdef KESAME_UNSAFE_BACKEND
     return refuse(pamh, "KDE Wallet module incompatible with the screen locker");
 #endif
-#ifdef KESAME_VENDOR_MODULE
-    if (!vendorUnchanged()) return refuse(pamh, "vendor KDE Wallet module changed, review private build");
+#ifdef KESAME_PRIVATE_BACKEND
+    if (!compatibleWallet()) return refuse(pamh, "unsupported KDE Wallet package or unsafe files");
 #endif
     if (!trustedBackend()) return refuse(pamh, "KDE Wallet PAM module missing or unsafe");
     const auto layout = layoutName("/etc/pam.d", uid);

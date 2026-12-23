@@ -64,9 +64,13 @@ source_dir=
 vendor_module=/usr/lib64/security/pam_kwallet5.so
 needs_wallet_fix() {
     [[ $ID == fedora && -f $vendor_module ]] || return 1
-    local digest
-    digest=$(sha256sum "$vendor_module") || fail "Cannot check KDE Wallet module."
-    [[ ${digest%% *} == "$(< "$root/cmake/affected-kwallet.sha256")" ]]
+    local backend
+    backend=$(bash "$root/scripts/kwallet.sh" "$vendor_module") || fail "Cannot identify the KDE Wallet package."
+    case "$backend" in
+        private) return 0 ;;
+        native) return 1 ;;
+        *) fail "Review compatibility with this Fedora 45 KDE Wallet package." ;;
+    esac
 }
 printf 'Kesame %s on %s for %s (%s)\n' "$mode" "$ID" "$account" "$kind"
 if (( dry )); then
@@ -96,9 +100,9 @@ install_missing() {
 }
 install_missing "${deps[@]}"
 if needs_wallet_fix; then
-    echo "Detected the affected Fedora KDE Wallet module. Building a private copy for Kesame."
+    echo "Detected a supported Fedora KDE Wallet package. Building a private copy for Kesame."
     private_wallet=1
-    install_missing libgcrypt-devel openssl-devel qt6-qtbase-devel dbus-daemon bubblewrap openssl xz
+    install_missing libgcrypt-devel elfutils-libelf-devel qt6-qtbase-devel dbus-daemon bubblewrap openssl xz
     # Packaging containers may not support nested user namespaces.
     sandbox=ON
     if [[ $mode == build-only ]]; then sandbox=${KESAME_SANDBOX_TEST:-OFF}; fi

@@ -23,7 +23,7 @@ jobs:
             image: fedora:latest
             setup: >-
               dnf install -y git-core gcc-c++ cmake ninja-build rpm-build pam-devel systemd-devel
-              python3 pkgconf-pkg-config pam-kwallet kscreenlocker libgcrypt-devel openssl-devel xz
+              python3 pkgconf-pkg-config pam-kwallet kscreenlocker libgcrypt-devel elfutils-libelf-devel xz
           - name: Debian
             image: debian:trixie
             setup: >-

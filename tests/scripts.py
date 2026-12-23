@@ -19,20 +19,20 @@ class Scripts(unittest.TestCase):
         self.bin = self.root / "bin"
         self.bin.mkdir()
         (self.root / "scripts").mkdir()
-        (self.root / "cmake").mkdir()
-        (self.root / "cmake/affected-kwallet.sha256").write_text(hashlib.sha256(b"affected").hexdigest() + "\n")
         self.vendor = self.root / "vendor-module"
         (self.root / "src").mkdir()
         (self.root / "src/kesame.py").write_text("pass\n")
+        (self.root / "src/kwallet.conf").write_bytes((ROOT / "src/kwallet.conf").read_bytes())
         (self.root / "CMakeLists.txt").touch()
         self.log = self.root / "trace"
         self.log.touch()
         self.env = dict(os.environ, PATH=f"{self.bin}:/usr/bin:/bin", TMPDIR=str(self.root), XDG_CACHE_HOME=str(self.root),
                         TRACE=str(self.log), FIXTURE=str(self.root))
         self.env.pop("KESAME_KWALLET_SOURCE_DIR", None)
-        for name in ("install", "update", "uninstall"):
+        for name in ("install", "update", "uninstall", "kwallet"):
             source = (ROOT / f"scripts/{name}.sh").read_text()
-            source = source.replace("source /etc/os-release", 'ID="$TEST_OS"')
+            source = source.replace("source /etc/os-release", 'ID="$TEST_OS"; VERSION_ID=45')
+            source = source.replace("$(uname -m)", "x86_64")
             source = source.replace("/usr/lib64/security/pam_kwallet5.so", '"$FIXTURE/vendor-module"')
             source = source.replace("/usr/bin/kesame", '"$FIXTURE/bin/kesame"')
             source = source.replace("/usr/share/kesame/private-backend", '"$FIXTURE/private-backend"')
@@ -41,6 +41,7 @@ class Scripts(unittest.TestCase):
         self.stub("sudo", 'echo "$*" >> "$TRACE"; exit "${SUDO_RC:-0}"')
         self.stub("kesame", 'echo "$*" >> "$TRACE"')
         self.stub("rpm", '''case "$*" in
+-qf*) echo "${VENDOR_PACKAGE-pam-kwallet 6.8.4-1.fc45 x86_64}" ;;
 *-qpl*) echo "$FIXTURE/private-backend" ;;
 *-qp*) echo kesame-2 ;;
 *--qf*) [[ -n "${INSTALLED:-}" ]] || exit 1; echo "$INSTALLED" ;;
@@ -96,7 +97,20 @@ else cp "$FIXTURE/fixture.tar.gz" "${!#}"; fi''')
         self.assertIn("dnf install", events)
         self.assertNotIn("kesame enable", events)
         self.vendor.write_bytes(b"new vendor")
-        self.assertEqual(self.invoke("install", "--upgrade", success=False), "")
+        for version in ("6.8.4-2.fc45", "6.8.5-1.fc45", "6.8.10-3.fc45.1"):
+            with self.subTest(version=version):
+                events = self.invoke("install", "--upgrade", KESAME_KWALLET_SOURCE_DIR="/example/kwallet-pam",
+                                     VENDOR_PACKAGE=f"pam-kwallet {version} x86_64")
+                self.assertIn("-DKESAME_SANDBOX_TEST=ON", events)
+                self.assertIn("-DKESAME_KWALLET_SOURCE_DIR=/example/kwallet-pam", events)
+
+    def test_incompatible_wallet_before_install(self):
+        self.vendor.write_bytes(b"new vendor")
+        for package in ("pam-kwallet 6.8.3-1.fc45 x86_64", "pam-kwallet 6.8.80-1.fc45 x86_64",
+                        "pam-kwallet 6.9.0-1.fc45 x86_64", "pam-kwallet 6.8.5-1.fc45 aarch64",
+                        "other 6.8.5-1.fc45 x86_64", ""):
+            with self.subTest(package=package):
+                self.assertEqual(self.invoke("install", "--upgrade", success=False, VENDOR_PACKAGE=package), "")
 
     def test_bad_kde_download_stops_before_install(self):
         self.vendor.write_bytes(b"affected")

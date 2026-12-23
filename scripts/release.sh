@@ -11,7 +11,7 @@ trap 'rm -r -- "$dir"' EXIT
 mkdir "$dir/kesame"
 printf '%s\n' "$version" > "$dir/kesame/VERSION"
 # Use an allowlist to keep build caches, editor swap files and local state out.
-tar -cf - CMakeLists.txt cmake/PrivateKWallet.cmake cmake/affected-kwallet.sha256 LICENSE README.md SECURITY.md INSTALL.md \
+tar -cf - CMakeLists.txt cmake/PrivateKWallet.cmake LICENSE README.md SECURITY.md INSTALL.md \
     src/*.{cpp,hpp,py,conf,in,path} tests/*.{cpp,py,sh} scripts/*.sh \
     packaging/preun.sh packaging/prerm packaging/arch/{PKGBUILD,kesame.install} \
     | tar -xf - -C "$dir/kesame"

@@ -8,9 +8,9 @@ the wallet.
 
 > [!NOTE]
 > Read [SECURITY.md](SECURITY.md) before installing and enabling it.
-> On Fedora 45 with pam-kwallet 6.8.4-1 x86_64, use Kesame 0.1.2 or later.
-> The installer [builds a private copy of KDE’s module](INSTALL.md#fedora-45)
-> to prevent the screen locker from hanging after a successful password check.
+> On Fedora 45 x86_64 the installer [builds a private copy of KDE’s module](INSTALL.md#fedora-45)
+> to prevent KScreenLocker from hanging. This checkout accepts Fedora rebuilds
+> and stable pam-kwallet 6.8 updates from 6.8.4 through 6.8.79.
 
 ## How it works
 

@@ -66,15 +66,22 @@ calls `exit()` in forked children. This runs the parent's Qt D-Bus shutdown
 handlers in a child that has no D-Bus thread. The child can wait indefinitely
 while its parent is blocked in `waitpid()`.
 
-The installer recognizes the exact affected Fedora binary by SHA-256.
-This check covers one tested build. Other distributions need their own
-validation. For the affected build, it verifies the KDE source archive
-against a pinned digest and builds a private copy of KDE's module under
-the Kesame library directory. The only source change is to
-call `_exit()` in forked children, preserving their exit status. CMake checks
-the original and patched source digests. Kesame checks the installed vendor
-module at runtime and abstains if it changes. Other PAM clients keep using
-Fedora's original module.
+On Fedora 45 x86_64 the installer queries RPM for the owner of the vendor
+module and applies the [package policy](src/kwallet.conf). Before installation,
+a test checks the package metadata embedded in the installed ELF file. PAM
+and `kesame status` use the same compiled check. It requires a trusted regular
+file, a Fedora 45 x86_64 pam-kwallet RPM within the [allowed range](INSTALL.md#fedora-45)
+and an executable, root-owned `ksecretd`. PAM reads the metadata without
+loading the vendor module or starting an external command. Missing or
+unsupported metadata disables wallet startup through Kesame.
+
+The version check bounds compatibility. It cannot authenticate the RPM or
+prove that every future update works. The installer verifies the KDE 6.8.4
+source archive against a pinned digest and builds a private copy of KDE's
+module. The only source change is to call `_exit()` in forked children,
+preserving their exit status. CMake verifies the original and patched source
+digests. Other PAM clients keep using Fedora's module. Fixes delivered in
+Fedora updates do not automatically reach the private copy.
 
 ## Limitations
 

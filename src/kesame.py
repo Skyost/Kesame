@@ -9,6 +9,7 @@ from pathlib import Path
 import pwd
 import re
 import stat
+import subprocess
 import sys
 import tempfile
 
@@ -148,10 +149,15 @@ def check_runtime():
         raise Error("This build is inactive because the KDE Wallet module can hang the screen locker.")
     manifest = DATA / "private-backend"
     if manifest.is_file():
-        module, digest = manifest.read_text().splitlines()
-        owner_check(Path(module), 0)
-        if hashlib.sha256((PAM_DIR / "pam_kwallet5.so").read_bytes()).hexdigest() != digest:
-            raise Error("Vendor KDE Wallet module changed. Review the private build before enabling it.")
+        owner_check(manifest, 0)
+        directory = PAM_DIR.parent / "kesame"
+        if manifest.read_text().splitlines() != [str(directory / "pam_kwallet5.so")]:
+            raise Error("Unexpected private build metadata. Rebuild with kesame-update --force.")
+        checker = directory / "check-kwallet"
+        owner_check(directory / "pam_kwallet5.so", 0)
+        owner_check(checker, 0)
+        if subprocess.run([checker], check=False).returncode:
+            raise Error("Unsupported KDE Wallet package or unsafe files. Review the private build.")
         print("KDE Wallet integration: private 6.8.4 build with child exit fix.")
     if not any(d.is_file() for d in DAEMONS):
         raise Error("No Plasma 6 wallet daemon found.")
