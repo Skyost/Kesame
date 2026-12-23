@@ -34,7 +34,11 @@ class Scripts(unittest.TestCase):
             (self.root / f"scripts/{name}.sh").write_text(source)
         self.stub("sudo", 'echo "$*" >> "$TRACE"; exit "${SUDO_RC:-0}"')
         self.stub("kesame", 'echo "$*" >> "$TRACE"')
-        for cmd in ("rpm", "pacman", "ctest", "cmake"):
+        self.stub("rpm", '''case "$*" in
+*-qp*) echo kesame-2 ;;
+*--qf*) [[ -n "${INSTALLED:-}" ]] || exit 1; echo "$INSTALLED" ;;
+esac''')
+        for cmd in ("pacman", "ctest", "cmake"):
             self.stub(cmd, "exit 0")
         self.stub("dpkg-query", "echo installed")
         self.stub("dpkg-architecture", "echo x86_64-linux-gnu")
@@ -74,6 +78,11 @@ else cp "$FIXTURE/fixture.tar.gz" "${!#}"; fi''')
                 self.assertIn("kesame enable ", events)
                 events = self.invoke("uninstall", distro=distro)
                 self.assertLess(events.index("kesame disable"), events.index(remove))
+
+    def test_same_version_is_reinstalled(self):
+        self.assertIn("dnf reinstall", self.invoke("install", "--upgrade", INSTALLED="kesame-2"))
+        self.assertIn("dnf install", self.invoke("install", "--upgrade", INSTALLED="kesame-1"))
+        self.assertIn("apt-get install --reinstall", self.invoke("install", "--upgrade", distro="debian"))
 
     def test_no_activation(self):
         for mode in ("--no-enable", "--upgrade", "--build-only", "--dry-run"):

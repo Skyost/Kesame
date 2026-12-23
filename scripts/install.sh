@@ -44,7 +44,8 @@ case "$ID" in
         kind=deb
         deps=(build-essential cmake ninja-build dpkg-dev libpam0g-dev libsystemd-dev pkg-config python3 libpam-kwallet5 kwallet6)
         deps_cmd=(apt-get install)
-        install_cmd=(apt-get install)
+        # Also replace a local build that has the same version.
+        install_cmd=(apt-get install --reinstall)
         ;;
     arch)
         [[ $(uname -m) == x86_64 ]] || fail "Arch packaging targets x86_64."
@@ -111,6 +112,13 @@ done
 package=${packages[0]}
 printf 'Package built at %s\n' "$package"
 if [[ $mode == build-only ]]; then exit 0; fi
+# DNF ignores "install" when a build with the same version is already present.
+if [[ $kind == rpm ]]; then
+    incoming=$(rpm -qp --qf '%{NEVRA}' "$package")
+    if installed=$(rpm -q --qf '%{NEVRA}' kesame) && [[ $installed == "$incoming" ]]; then
+        install_cmd=(dnf reinstall)
+    fi
+fi
 sudo "${install_cmd[@]}" "$package"
 if [[ $mode == install ]]; then
     if ! sudo /usr/bin/kesame enable "$account"; then
