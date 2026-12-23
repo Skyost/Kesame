@@ -61,10 +61,16 @@ void prepare(pam_handle_t *pam, int flags, int argc, const char **argv)
     // KDE owns all authentication material and its own PAM cleanup callbacks.
     // Keep its DSO mapped through pam_end, even on an aborted unlock.
     static void *backend = dlopen(KDE_PAM_LIBRARY, RTLD_NOW | RTLD_LOCAL | RTLD_NODELETE);
-    if (!backend) return;
+    if (!backend) {
+        pam_syslog(pam, LOG_WARNING, "Kesame could not load the KDE Wallet PAM module");
+        return;
+    }
     auto prepareWallet = reinterpret_cast<Hook>(dlsym(backend, "pam_sm_authenticate"));
     auto startWallet = reinterpret_cast<Hook>(dlsym(backend, "pam_sm_open_session"));
-    if (!prepareWallet || !startWallet) return;
+    if (!prepareWallet || !startWallet) {
+        pam_syslog(pam, LOG_WARNING, "Kesame found an incompatible KDE Wallet PAM module");
+        return;
+    }
     auto attempt = std::make_unique<Attempt>(Attempt{*session, startWallet});
     // Debian and Ubuntu already run the native auth hook earlier in this stack.
     const int rc = session->preparedByKDE ? PAM_IGNORE : prepareWallet(pam, flags, 0, nullptr);
@@ -105,19 +111,31 @@ void refresh(pam_handle_t *pam, int flags, int argc, const char **argv)
     attempt->consumed = true;
     if (!correctService(pam)) return;
     auto session = kesame::eligible(pam, argc, argv);
-    if (!session || *session != attempt->session) return;
+    if (!session) return;
+    if (*session != attempt->session) {
+        pam_syslog(pam, LOG_NOTICE, "Kesame skipped: session changed during authentication");
+        return;
+    }
     const char *runtime = pam_getenv(pam, "XDG_RUNTIME_DIR");
-    if (runtime && *runtime && session->runtime != runtime) return;
+    if (runtime && *runtime && session->runtime != runtime) {
+        pam_syslog(pam, LOG_NOTICE, "Kesame skipped: conflicting PAM runtime directory");
+        return;
+    }
 
     // Exclusive creation covers repeated unlocks and concurrent workers.
     // The marker means "attempted", never "authenticated" or "opened".
     Fd once{open(session->marker().c_str(), O_WRONLY | O_CLOEXEC | O_NOFOLLOW | O_CREAT | O_EXCL, 0600)};
-    if (once.value < 0) return;
+    if (once.value < 0) {
+        if (errno != EEXIST) pam_syslog(pam, LOG_WARNING, "Kesame could not create its session marker: %s", strerror(errno));
+        return;
+    }
 
     // Only call KDE's session hook. Opening the system PAM session again
     // would repeat unrelated login actions (including session accounting).
     if (attempt->start(pam, 0, 0, nullptr) != PAM_SUCCESS || !finishStartup(pam, *session))
         pam_syslog(pam, LOG_NOTICE, "Kesame could not complete KDE Wallet startup");
+    else
+        pam_syslog(pam, LOG_INFO, "Kesame requested KDE Wallet startup");
 }
 }
 

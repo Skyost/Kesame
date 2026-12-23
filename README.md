@@ -60,6 +60,8 @@ native packages and experimental Debian, Ubuntu and Arch Linux support.
   a pending `/etc/pam.d/kde.rpmnew` causes the module to abstain. Review vendor
   changes and rerun `kesame status`. Kesame never rewrites new system policies
   in the background. See the [RPM configuration file rules](https://rpm.org/docs/latest/manual/spec.html).
+- To see why Kesame did nothing on an unlock, run `journalctl -b | grep Kesame`.
+  Messages contain a fixed reason, without account names, paths or credentials.
 - An empty `$XDG_RUNTIME_DIR/kesame-$XDG_SESSION_ID.once` marker records one
   startup **attempt**, not success. It contains no credentials. A fresh session
   gets its own ID. If the wallet remains locked, use KDE Wallet Manager and
